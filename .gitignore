@@ -1,0 +1,5 @@
+/data/
+/logs/
+/guardctl
+/dist/
+rules.local.yaml

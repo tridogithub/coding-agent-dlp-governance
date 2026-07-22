@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>guardctl</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%239a5b1f' d='M12 2 4 5v6c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V5z'/%3E%3C/svg%3E" />
+<style>
+:root {
+  --bg: #f6f4ef;
+  --surface: #ffffff;
+  --surface-2: #efece3;
+  --ink: #1d1b16;
+  --ink-soft: #635e52;
+  --line: #ddd7c8;
+  --accent: #9a5b1f;
+  --accent-ink: #ffffff;
+  --lock: #7a7460;
+  --sev-block: #a3312a;
+  --sev-block-bg: #f7e6e3;
+  --sev-warn: #93650f;
+  --sev-warn-bg: #f7edd8;
+  --sev-allow: #3d6b4f;
+  --sev-allow-bg: #e6efe7;
+  --font-display: ui-serif, Georgia, 'Iowan Old Style', serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  --bg: #16140f;
+  --surface: #1e1b14;
+  --surface-2: #262119;
+  --ink: #ece7da;
+  --ink-soft: #a9a08b;
+  --line: #3a3426;
+  --accent: #e0964f;
+  --accent-ink: #1a1206;
+  --lock: #8a8268;
+  --sev-block: #e2857c;
+  --sev-block-bg: #3a2220;
+  --sev-warn: #e2b45c;
+  --sev-warn-bg: #362b16;
+  --sev-allow: #8fc7a1;
+  --sev-allow-bg: #1e2c22;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #16140f; --surface: #1e1b14; --surface-2: #262119; --ink: #ece7da; --ink-soft: #a9a08b;
+    --line: #3a3426; --accent: #e0964f; --accent-ink: #1a1206; --lock: #8a8268;
+    --sev-block: #e2857c; --sev-block-bg: #3a2220; --sev-warn: #e2b45c; --sev-warn-bg: #362b16;
+    --sev-allow: #8fc7a1; --sev-allow-bg: #1e2c22;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+}
+button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+a { color: var(--accent); }
+::selection { background: var(--accent); color: var(--accent-ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+#app { display: flex; min-height: 100vh; }
+
+/* ---- Login gate ---- */
+#login-screen {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 100vh;
+}
+.login-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 2.2rem 2.4rem; width: 320px; text-align: left;
+}
+.login-card h1 { font-family: var(--font-display); font-size: 1.5rem; margin: 0 0 0.3rem; }
+.login-card p { color: var(--ink-soft); font-size: 0.85rem; margin: 0 0 1.2rem; }
+.login-card input[type="password"] {
+  width: 100%; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--bg); color: var(--ink); margin-bottom: 0.8rem;
+}
+.login-card button { width: 100%; }
+.login-error { color: var(--sev-block); font-size: 0.82rem; margin: 0 0 0.8rem; min-height: 1.1em; }
+
+/* ---- Shell ---- */
+#shell { display: none; width: 100%; }
+#shell.visible { display: flex; }
+
+.sidebar {
+  width: 200px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; padding: 1.4rem 1rem;
+}
+.brand { font-family: var(--font-display); font-size: 1.25rem; margin: 0 0 0.15rem; }
+.brand-sub { font-size: 0.72rem; color: var(--ink-soft); letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 1.6rem; }
+nav.tabs { display: flex; flex-direction: column; gap: 0.15rem; }
+nav.tabs button {
+  all: unset; cursor: pointer; padding: 0.5rem 0.7rem; border-radius: 6px; font-size: 0.88rem; color: var(--ink-soft);
+}
+nav.tabs button:hover { background: var(--surface-2); color: var(--ink); }
+nav.tabs button[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+.sidebar-footer { margin-top: auto; }
+.sidebar-footer button { all: unset; cursor: pointer; font-size: 0.8rem; color: var(--ink-soft); }
+.sidebar-footer button:hover { color: var(--ink); }
+
+main { flex: 1; padding: 1.6rem 2.2rem; overflow-x: auto; min-width: 0; }
+.view { display: none; }
+.view.active { display: block; }
+.view-header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1rem; gap: 1rem; flex-wrap: wrap; }
+.view-header h2 { font-family: var(--font-display); font-size: 1.4rem; margin: 0; }
+.view-header .count { color: var(--ink-soft); font-size: 0.85rem; }
+
+.toolbar { display: flex; gap: 0.6rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.toolbar select, .toolbar input {
+  padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink);
+}
+
+button.primary {
+  background: var(--accent); color: var(--accent-ink); border: none; border-radius: 6px;
+  padding: 0.5rem 0.9rem; font-weight: 600; cursor: pointer;
+}
+button.primary:hover { filter: brightness(1.08); }
+button.ghost {
+  background: transparent; border: 1px solid var(--line); color: var(--ink); border-radius: 6px;
+  padding: 0.42rem 0.8rem; cursor: pointer;
+}
+button.ghost:hover { background: var(--surface-2); }
+button.link { all: unset; cursor: pointer; color: var(--accent); font-size: 0.82rem; }
+
+table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+thead th {
+  text-align: left; font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft);
+  padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--line); background: var(--surface-2);
+}
+tbody td { padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--surface-2); }
+td.mono, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 0.35em; padding: 0.15em 0.6em; border-radius: 999px;
+  font-size: 0.78rem; font-weight: 600;
+}
+.pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill.block { color: var(--sev-block); background: var(--sev-block-bg); }
+.pill.warn { color: var(--sev-warn); background: var(--sev-warn-bg); }
+.pill.redact { color: var(--sev-warn); background: var(--sev-warn-bg); }
+.pill.allow { color: var(--sev-allow); background: var(--sev-allow-bg); }
+
+.empty-state { color: var(--ink-soft); padding: 2rem 1rem; text-align: center; border: 1px dashed var(--line); border-radius: 8px; }
+
+/* ---- Groups ---- */
+.groups-bar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+.groups-bar-label { font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
+#groups-chips { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.group-chip {
+  display: inline-flex; align-items: center; gap: 0.4em; padding: 0.15em 0.5em 0.15em 0.7em; border-radius: 999px;
+  font-size: 0.78rem; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink);
+}
+.group-chip button {
+  all: unset; cursor: pointer; color: var(--ink-soft); font-size: 0.9em; line-height: 1; padding: 0 0.1em;
+}
+.group-chip button:hover { color: var(--sev-block); }
+#new-group-form { display: flex; gap: 0.4rem; margin-left: auto; }
+#new-group-form input { padding: 0.3rem 0.5rem; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink); }
+.groups-hint { font-size: 0.8rem; color: var(--ink-soft); margin: 0 0 1rem; }
+.rule-groups-row { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.5rem; }
+.rule-group-toggle {
+  all: unset; cursor: pointer; padding: 0.1em 0.55em; border-radius: 999px; font-size: 0.74rem;
+  border: 1px solid var(--line); color: var(--ink-soft);
+}
+.rule-group-toggle.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+.new-group-panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; margin-bottom: 1.2rem; max-width: 420px;
+}
+.new-group-panel label { display: block; font-size: 0.78rem; color: var(--ink-soft); margin: 0.6rem 0 0.25rem; }
+.new-group-panel input:not([type="checkbox"]) { width: 100%; padding: 0.4rem 0.55rem; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--ink); }
+.rule-checklist input[type="checkbox"] { flex: 0 0 auto; width: auto; }
+.rule-checklist {
+  max-height: 180px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.7rem; background: var(--bg);
+}
+.rule-checklist label { display: flex; align-items: center; gap: 0.5em; font-size: 0.85rem; color: var(--ink); padding: 0.2rem 0; margin: 0; font-weight: normal; }
+.rule-checklist .empty { color: var(--ink-soft); font-size: 0.82rem; }
+
+/* ---- Rules view ---- */
+.rules-columns { display: grid; grid-template-columns: 1fr 320px; gap: 1.4rem; align-items: start; }
+.rule-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; margin-bottom: 0.7rem;
+}
+.rule-card-head { display: flex; align-items: center; gap: 0.5rem; justify-content: space-between; }
+.rule-name { font-weight: 600; display: flex; align-items: center; gap: 0.4em; }
+.rule-desc { color: var(--ink-soft); font-size: 0.85rem; margin: 0.2rem 0 0.5rem; }
+.rule-meta { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; font-size: 0.8rem; color: var(--ink-soft); }
+.badge-lock { color: var(--lock); display: inline-flex; align-items: center; gap: 0.3em; font-size: 0.75rem; }
+.badge-lock svg { width: 11px; height: 11px; }
+.rule-actions { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+.rule-pattern { font-family: var(--font-mono); font-size: 0.82rem; background: var(--surface-2); padding: 0.3rem 0.5rem; border-radius: 4px; margin-top: 0.4rem; word-break: break-all; }
+
+.sandbox {
+  position: sticky; top: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem;
+}
+.sandbox h3 { font-family: var(--font-display); font-size: 1.05rem; margin: 0 0 0.7rem; }
+.sandbox label { display: block; font-size: 0.78rem; color: var(--ink-soft); margin: 0.6rem 0 0.25rem; }
+.sandbox .rule-checklist label { display: flex; align-items: center; gap: 0.5em; margin: 0; font-weight: normal; color: var(--ink); font-size: 0.85rem; }
+.sandbox input:not([type="checkbox"]), .sandbox select, .sandbox textarea {
+  width: 100%; padding: 0.4rem 0.55rem; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--ink);
+}
+.sandbox textarea { min-height: 70px; resize: vertical; font-family: var(--font-mono); font-size: 0.82rem; }
+.sandbox-result { margin-top: 0.8rem; padding: 0.6rem 0.7rem; border-radius: 6px; font-size: 0.85rem; background: var(--surface-2); }
+.sandbox-result.match { border-left: 3px solid var(--sev-warn); }
+.sandbox-result.block { border-left: 3px solid var(--sev-block); }
+.sandbox-result.nomatch { border-left: 3px solid var(--sev-allow); }
+
+@media (max-width: 860px) {
+  .rules-columns { grid-template-columns: 1fr; }
+  .sidebar { width: 160px; }
+  main { padding: 1.2rem; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="login-screen">
+    <form class="login-card" id="login-form">
+      <h1>guardctl</h1>
+      <p>Local DLP guardrail dashboard. Enter the password configured for this machine.</p>
+      <div class="login-error" id="login-error"></div>
+      <input type="password" id="login-password" placeholder="Dashboard password" autofocus />
+      <button type="submit" class="primary">Unlock</button>
+    </form>
+  </div>
+
+  <div id="shell">
+    <aside class="sidebar">
+      <div class="brand">guardctl</div>
+      <div class="brand-sub">Local guardrail</div>
+      <nav class="tabs">
+        <button data-tab="findings" aria-current="page">Findings</button>
+        <button data-tab="rules">Rules</button>
+        <button data-tab="audit">Rule audit</button>
+      </nav>
+      <div class="sidebar-footer">
+        <button id="logout-btn">Log out</button>
+      </div>
+    </aside>
+
+    <main>
+      <section class="view active" id="view-findings">
+        <div class="view-header">
+          <h2>Findings</h2>
+          <span class="count" id="findings-count"></span>
+        </div>
+        <div class="toolbar">
+          <select id="findings-tool-filter">
+            <option value="">All tools</option>
+            <option value="claude-code">Claude Code</option>
+            <option value="copilot">Copilot</option>
+            <option value="cursor">Cursor</option>
+            <option value="codex">Codex</option>
+          </select>
+          <select id="findings-decision-filter">
+            <option value="">All decisions</option>
+            <option value="block">Block</option>
+            <option value="warn">Warn</option>
+            <option value="redact">Redact</option>
+          </select>
+        </div>
+        <div id="findings-table-wrap"></div>
+      </section>
+
+      <section class="view" id="view-rules">
+        <div class="view-header">
+          <h2>Rules</h2>
+          <button class="primary" id="new-rule-btn">Add local rule</button>
+        </div>
+
+        <div class="groups-bar">
+          <span class="groups-bar-label">Groups</span>
+          <div id="groups-chips"></div>
+          <button type="button" class="ghost" id="new-group-toggle-btn" style="margin-left: auto;">+ New group</button>
+        </div>
+        <p class="groups-hint">Groups scope a hook to a subset of rules (<code>guardctl init --pre-tool-group=&hellip;</code>). A rule with no groups still runs whenever a hook has no <code>--group</code> set.</p>
+
+        <form id="new-group-panel" class="new-group-panel" hidden>
+          <label for="new-group-name">Group name</label>
+          <input id="new-group-name" placeholder="strict" />
+          <label for="new-group-desc">Description (optional)</label>
+          <input id="new-group-desc" placeholder="high-confidence rules only" />
+          <label>Include existing rules</label>
+          <div id="new-group-rule-checklist" class="rule-checklist"></div>
+          <div class="rule-actions">
+            <button type="submit" class="primary">Create group</button>
+            <button type="button" class="ghost" id="new-group-cancel-btn">Cancel</button>
+          </div>
+        </form>
+
+        <div class="rules-columns">
+          <div id="rules-list"></div>
+          <div class="sandbox">
+            <h3>Test a rule</h3>
+            <label for="sandbox-name">Name</label>
+            <input id="sandbox-name" placeholder="my-rule" />
+            <label for="sandbox-type">Type</label>
+            <select id="sandbox-type">
+              <option value="pattern">pattern</option>
+              <option value="entropy">entropy</option>
+            </select>
+            <div id="sandbox-pattern-fields">
+              <label for="sandbox-pattern">Pattern (regex)</label>
+              <input id="sandbox-pattern" placeholder="AKIA[0-9A-Z]{16}" />
+              <label for="sandbox-flags">Flags</label>
+              <input id="sandbox-flags" placeholder="i" />
+            </div>
+            <label for="sandbox-action">Action</label>
+            <select id="sandbox-action">
+              <option value="warn">warn</option>
+              <option value="block">block</option>
+              <option value="redact">redact</option>
+            </select>
+            <label for="sandbox-replacement">Replacement (redact only)</label>
+            <input id="sandbox-replacement" placeholder="[REDACTED]" />
+            <label for="sandbox-sample">Sample text</label>
+            <textarea id="sandbox-sample" placeholder="Paste text to test against&hellip;"></textarea>
+            <label>Assign to groups (optional)</label>
+            <div id="sandbox-group-checklist" class="rule-checklist"></div>
+            <div class="rule-actions">
+              <button class="ghost" id="sandbox-run-btn">Test</button>
+              <button class="primary" id="sandbox-save-btn">Save as local rule</button>
+            </div>
+            <div id="sandbox-result"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-audit">
+        <div class="view-header">
+          <h2>Rule audit</h2>
+        </div>
+        <div id="audit-table-wrap"></div>
+      </section>
+    </main>
+  </div>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>

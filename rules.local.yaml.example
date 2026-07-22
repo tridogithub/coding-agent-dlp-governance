@@ -1,0 +1,21 @@
+# Copy this file to rules.local.yaml (gitignored) to add or override rules
+# for yourself, without touching the team-managed rules.yaml.
+#
+# - Rules here get scope: local automatically — you can freely enable,
+#   disable, or edit them through the dashboard.
+# - You cannot use this file to disable a team rule marked `enforced: true`
+#   outright — the dashboard only lets you downgrade its action (e.g.
+#   block -> warn). This is a UI-level guardrail, not a technical one: see
+#   the README's "Known limitations" section.
+# - If a team rule is noisy for your repo, prefer allowlisting the specific
+#   false-positive match (dashboard: Findings -> "Allowlist this match")
+#   over disabling the rule entirely — that keeps coverage everywhere else
+#   in the same repo.
+
+rules:
+  - name: my-internal-hostname
+    description: Strip references to our internal-only domain
+    pattern: 'internal\.mycompany\.example'
+    flags: i
+    action: redact
+    replacement: '[INTERNAL_HOST_REDACTED]'

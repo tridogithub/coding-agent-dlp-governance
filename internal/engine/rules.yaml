@@ -1,0 +1,72 @@
+# Team-managed default rules for guardctl.
+#
+# Seeded once into the local SQLite `rules` table with scope: team on first
+# run (see internal/store — "seed once, DB authoritative after" is the same
+# model the sibling claude-code-DLP-proxy-server project uses for its
+# rules.yaml). Editing this file after first run has no effect on an
+# existing install; use the dashboard, or delete data/guardctl.sqlite to
+# force a reseed.
+#
+# Fields:
+#   name         unique identifier, shown in findings and logs
+#   description  human-readable note (optional)
+#   type         "pattern" (default) | "entropy"
+#   pattern      a Go regexp (RE2) pattern — required for type: pattern
+#   flags        RE2 inline flags, e.g. "i" for case-insensitive (default: none)
+#   action       "block" | "warn" | "redact"
+#                  block:  reject the tool call / prompt; matched value never stored
+#                  warn:   allow through, but record a finding (no rewrite)
+#                  redact: replace each match with `replacement` — only takes
+#                          effect where the invoking hook can rewrite content
+#                          (Claude Code's PostToolUse); elsewhere treated as warn
+#   replacement  used only for action: redact (default "[REDACTED]")
+#   minEntropy   type: entropy only — bits/char threshold (default 3.5)
+#   minLength    type: entropy only — minimum token length to consider (default 20)
+#   enabled      set to false to keep a rule around but inactive (default true)
+#   enforced     if true, can be downgraded locally but not disabled outright
+#   scope        "team" (default) | "local" — team rules are dashboard-read-only
+
+rules:
+  - name: aws-access-key
+    description: AWS access key ID
+    type: pattern
+    pattern: 'AKIA[0-9A-Z]{16}'
+    action: block
+    enforced: true
+
+  - name: github-token
+    description: GitHub personal access / app token
+    type: pattern
+    pattern: 'gh[pousr]_[A-Za-z0-9]{36,255}'
+    action: block
+    enforced: true
+
+  - name: private-key-block
+    description: PEM-formatted private key block
+    type: pattern
+    pattern: '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+    action: block
+    enforced: true
+
+  - name: generic-secret-assignment
+    description: 'Looks like api_key=..., secret=..., token=... with a real-looking value'
+    type: pattern
+    pattern: '(api[_-]?key|secret|password|token)\s*[:=]\s*[''"]?[A-Za-z0-9/_\-\.]{12,}'
+    flags: i
+    action: redact
+    replacement: '$1=[SECRET_REDACTED]'
+    enforced: true
+
+  - name: email-address
+    description: Email address (PII)
+    type: pattern
+    pattern: '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+    flags: i
+    action: warn
+
+  - name: high-entropy-token
+    description: Unnamed high-randomness string — catches secret formats without a dedicated rule
+    type: entropy
+    minEntropy: 3.5
+    minLength: 20
+    action: warn
